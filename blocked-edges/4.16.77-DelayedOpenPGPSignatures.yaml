@@ -1,8 +1,0 @@
-to: 4.16.77
-from: .*
-url: https://redhat.atlassian.net/browse/OTA-2201
-name: DelayedOpenPGPSignatures
-message: |-
-  We are currently correcting missing OpenPGP signatures on 4.20.49 and 4.16.77.  You can request updates, but the updates will not be accepted until the signatures have been published and your cluster can retrieve them and confirm their validity.
-matchingRules:
-- type: Always
