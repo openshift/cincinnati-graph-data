@@ -2,6 +2,6 @@ to: 4.18.62
 from: .*
 url: https://redhat.atlassian.net/browse/RUN-6274
 name: FIPSRuncHTTPSProbe
-message: On FIPS clusters using runc, updating into an impacted release will cause HTTPS container probes to fail, causing readiness/liveness detection issues for any workloads confugured to use those probes.
+message: On FIPS clusters using runc, updating into an impacted release will cause exec probes on non UBI9 or UBI10 based images to fail, causing readiness/liveness detection issues for any workloads configured to use those probes.
 matchingRules:
 - type: Always
