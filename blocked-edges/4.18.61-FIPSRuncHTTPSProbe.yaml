@@ -4,4 +4,18 @@ url: https://redhat.atlassian.net/browse/RUN-6274
 name: FIPSRuncHTTPSProbe
 message: On FIPS clusters using runc, updating into an impacted release will cause exec probes on non UBI9 or UBI10 based images to fail, causing readiness/liveness detection issues for any workloads configured to use those probes.
 matchingRules:
-- type: Always
+- type: PromQL
+  promql:
+    promql:
+      1 -
+      topk(1,
+        group by (sre) (sre:telemetry:managed_labels{_id="", sre="true"})
+        or
+        0 * group by (sre) (label_replace(cluster_version{_id=""}, "sre", "false", "", ""))
+      )
+      * on () group_left (born_before_4_18)
+      topk(1,
+        label_replace(group by (version) (cluster_version{_id="",type="initial",version=~"4[.]18[.].*"}),"born_before_4_18", "no, born on 4.18")
+        or
+        label_replace(0 * group by (version) (cluster_version{_id="",type="initial",version!~"4[.]18[.].*"}),"born_before_4_18", "yes, born on 4.17 or earlier", "", "")
+      )
