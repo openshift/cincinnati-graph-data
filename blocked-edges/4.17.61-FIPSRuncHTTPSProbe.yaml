@@ -1,6 +1,6 @@
 to: 4.17.61
 from: .*
-fixedIn: 4.17.61
+fixedIn: 4.17.62
 url: https://redhat.atlassian.net/browse/RUN-6274
 name: FIPSRuncHTTPSProbe
 message: On FIPS clusters using runc, updating into an impacted release will cause exec probes on non UBI9 or UBI10 based images to fail, causing readiness/liveness detection issues for any workloads configured to use those probes.
