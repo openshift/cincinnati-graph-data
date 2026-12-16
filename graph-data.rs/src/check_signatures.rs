@@ -88,6 +88,12 @@ fn is_release_in_versions(versions: &HashSet<Version>, release: &Release) -> boo
 pub async fn run(releases: &[Release], found_versions: &HashSet<semver::Version>) -> Fallible<()> {
     println!("Checking release signatures");
 
+    // Retry the signature check with exponential backoff. The first retry
+    // waits 30 seconds, and every subsequent retry doubles the wait, capped
+    // so the total time spent waiting never exceeds 15 minutes.
+    const INITIAL_BACKOFF_SECS: u64 = 30;
+    const MAX_TOTAL_WAIT_SECS: u64 = 15 * 60;
+
     // Initialize keyring
     let public_keys = gpg::load_public_keys(&PUBKEYS_DIR)?;
 
@@ -101,24 +107,42 @@ pub async fn run(releases: &[Release], found_versions: &HashSet<semver::Version>
     // Limit the concurrency; otherwise, we can make more requests than the system can handle
     const SIGNATURE_CHECK_CONCURRENCY: usize = 100;
 
-    // Filter scraped images - skip CI images
-    let results: Vec<Fallible<()>> = futures::stream::iter(
-        releases
-            .iter()
-            .filter(|r| is_release_in_versions(found_versions, r)),
-    )
-    // Attempt to find signatures for filtered releases
-    .map(|r| find_signatures_for_version(&client, &public_keys, r))
-    .buffered(SIGNATURE_CHECK_CONCURRENCY)
-    .collect::<Vec<Fallible<()>>>()
-    .await
-    // Filter to keep errors only
-    .into_iter()
-    .filter(|e| e.is_err())
-    .collect();
-    if results.is_empty() {
-        Ok(())
-    } else {
-        Err(format_err!("Signature check errors: {:#?}", results))
+    let mut total_waited_secs = 0;
+    let mut attempt = 0;
+    loop {
+        // Filter scraped images - skip CI images
+        let results: Vec<Fallible<()>> = futures::stream::iter(
+            releases
+                .iter()
+                .filter(|r| is_release_in_versions(found_versions, r)),
+        )
+        // Attempt to find signatures for filtered releases
+        .map(|r| find_signatures_for_version(&client, &public_keys, r))
+        .buffered(SIGNATURE_CHECK_CONCURRENCY)
+        .collect::<Vec<Fallible<()>>>()
+        .await
+        // Filter to keep errors only
+        .into_iter()
+        .filter(|e| e.is_err())
+        .collect();
+        if results.is_empty() {
+            return Ok(());
+        }
+        let backoff_secs = std::cmp::min(
+            INITIAL_BACKOFF_SECS.saturating_mul(1 << attempt),
+            MAX_TOTAL_WAIT_SECS - total_waited_secs,
+        );
+        if backoff_secs == 0 {
+            return Err(format_err!("Signature check errors: {:#?}", results));
+        }
+        eprintln!(
+            "signature check attempt {} failed: {:#?}; retrying in {} seconds",
+            attempt + 1,
+            results,
+            backoff_secs
+        );
+        tokio::time::sleep(Duration::from_secs(backoff_secs)).await;
+        total_waited_secs += backoff_secs;
+        attempt += 1;
     }
 }
